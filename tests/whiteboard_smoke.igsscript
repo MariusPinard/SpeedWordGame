@@ -1,0 +1,7 @@
+"SpeedWordGame – Whiteboard réel" {
+    Whiteboard.chatMessage = "/jouer facile"
+    assert Whiteboard.lastChatMessage == "/jouer facile"
+    assert DisplayAgent.affichagePret ~ ".+roundId.+"
+    assert BotAgent.resultatAdversaire ~ ".+completionMs.+"
+    assert GameManager.etatPartie ~ ".+playerHealth.:9.+"
+}

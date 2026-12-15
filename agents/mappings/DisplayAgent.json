@@ -1,0 +1,30 @@
+{
+  "mappings": [
+    {
+      "fromInput": "largeurTableau",
+      "toAgent": "Whiteboard",
+      "toOutput": "whiteboardWidth"
+    },
+    {
+      "fromInput": "hauteurTableau",
+      "toAgent": "Whiteboard",
+      "toOutput": "whiteboardHeight"
+    },
+    {
+      "fromInput": "manche",
+      "toAgent": "TypingAgent",
+      "toOutput": "manche"
+    },
+    {
+      "fromInput": "retourSaisie",
+      "toAgent": "TypingAgent",
+      "toOutput": "retourSaisie"
+    },
+    {
+      "fromInput": "etatPartie",
+      "toAgent": "GameManager",
+      "toOutput": "etatPartie"
+    }
+  ],
+  "splits": []
+}

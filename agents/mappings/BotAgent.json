@@ -1,0 +1,10 @@
+{
+  "mappings": [
+    {
+      "fromInput": "manche",
+      "toAgent": "TypingAgent",
+      "toOutput": "manche"
+    }
+  ],
+  "splits": []
+}

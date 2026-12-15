@@ -1,0 +1,981 @@
+{
+    "extensions": {
+        "eventsTimeline": {
+            "events": [
+            ],
+            "patterns": [
+            ],
+            "timelines": [
+                {
+                    "eventInstances": [
+                    ],
+                    "name": "Timeline_1",
+                    "order": 0,
+                    "patternInstances": [
+                    ]
+                }
+            ]
+        }
+    },
+    "library": {
+        "classes": [
+            {
+                "className": "Whiteboard",
+                "color": 0,
+                "definition": {
+                    "inputs": [
+                        {
+                            "name": "title",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "backgroundColor",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "chatMessage",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "clear",
+                            "type": "IMPULSION"
+                        },
+                        {
+                            "name": "ui_command",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "labelsVisible",
+                            "type": "BOOL"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "windowWidth",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "windowHeight",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "whiteboardWidth",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "whiteboardHeight",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "lastChatMessage",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "lastAction",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "ui_error",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "click",
+                            "type": "STRING"
+                        }
+                    ],
+                    "services": [
+                        {
+                            "arguments": [
+                                {
+                                    "name": "title",
+                                    "type": "STRING"
+                                }
+                            ],
+                            "name": "setTitle"
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "color",
+                                    "type": "STRING"
+                                }
+                            ],
+                            "name": "setBackgroundColor"
+                        },
+                        {
+                            "name": "getWindowSize",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "width",
+                                            "type": "INTEGER"
+                                        },
+                                        {
+                                            "name": "height",
+                                            "type": "INTEGER"
+                                        }
+                                    ],
+                                    "name": "getWindowSizeResult"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "getWhiteboardSize",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "width",
+                                            "type": "INTEGER"
+                                        },
+                                        {
+                                            "name": "height",
+                                            "type": "INTEGER"
+                                        }
+                                    ],
+                                    "name": "getWhiteboardSizeResult"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "message",
+                                    "type": "STRING"
+                                }
+                            ],
+                            "name": "chat"
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "name",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "message",
+                                    "type": "STRING"
+                                }
+                            ],
+                            "name": "chatAs"
+                        },
+                        {
+                            "name": "snapshot",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "base64Png",
+                                            "type": "DATA"
+                                        }
+                                    ],
+                                    "name": "snapshotResult"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "clear"
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "type",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "x",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "y",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "width",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "height",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "fill",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "stroke",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "strokeWidth",
+                                    "type": "DOUBLE"
+                                }
+                            ],
+                            "name": "addShape",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "elementId",
+                                            "type": "INTEGER"
+                                        }
+                                    ],
+                                    "name": "elementCreated"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "text",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "x",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "y",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "color",
+                                    "type": "STRING"
+                                }
+                            ],
+                            "name": "addText",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "elementId",
+                                            "type": "INTEGER"
+                                        }
+                                    ],
+                                    "name": "elementCreated"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "base64",
+                                    "type": "DATA"
+                                },
+                                {
+                                    "name": "x",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "y",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "width",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "height",
+                                    "type": "DOUBLE"
+                                }
+                            ],
+                            "name": "addImage",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "elementId",
+                                            "type": "INTEGER"
+                                        }
+                                    ],
+                                    "name": "elementCreated"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "url",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "x",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "y",
+                                    "type": "DOUBLE"
+                                }
+                            ],
+                            "name": "addImageFromUrl",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "elementId",
+                                            "type": "INTEGER"
+                                        }
+                                    ],
+                                    "name": "elementCreated"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "elementId",
+                                    "type": "INTEGER"
+                                }
+                            ],
+                            "name": "remove",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "succeeded",
+                                            "type": "BOOL"
+                                        }
+                                    ],
+                                    "name": "actionResult"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "elementId",
+                                    "type": "INTEGER"
+                                },
+                                {
+                                    "name": "dx",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "dy",
+                                    "type": "DOUBLE"
+                                }
+                            ],
+                            "name": "translate",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "succeeded",
+                                            "type": "BOOL"
+                                        }
+                                    ],
+                                    "name": "actionResult"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "elementId",
+                                    "type": "INTEGER"
+                                },
+                                {
+                                    "name": "x",
+                                    "type": "DOUBLE"
+                                },
+                                {
+                                    "name": "y",
+                                    "type": "DOUBLE"
+                                }
+                            ],
+                            "name": "moveTo",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "succeeded",
+                                            "type": "BOOL"
+                                        }
+                                    ],
+                                    "name": "actionResult"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "elementId",
+                                    "type": "INTEGER"
+                                },
+                                {
+                                    "name": "property",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "value",
+                                    "type": "STRING"
+                                }
+                            ],
+                            "name": "setStringProperty",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "succeeded",
+                                            "type": "BOOL"
+                                        }
+                                    ],
+                                    "name": "actionResult"
+                                }
+                            ]
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "elementId",
+                                    "type": "INTEGER"
+                                },
+                                {
+                                    "name": "property",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "value",
+                                    "type": "DOUBLE"
+                                }
+                            ],
+                            "name": "setDoubleProperty",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "succeeded",
+                                            "type": "BOOL"
+                                        }
+                                    ],
+                                    "name": "actionResult"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "getElementIds",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "jsonArray",
+                                            "type": "STRING"
+                                        }
+                                    ],
+                                    "name": "elementIds"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "getElements",
+                            "replies": [
+                                {
+                                    "arguments": [
+                                        {
+                                            "name": "jsonArray",
+                                            "type": "STRING"
+                                        }
+                                    ],
+                                    "name": "elements"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "showLabels"
+                        },
+                        {
+                            "name": "hideLabels"
+                        }
+                    ]
+                },
+                "description": "",
+                "icon": -1,
+                "package": "",
+                "plugin": "ingescape_class",
+                "uuid": "118ec52d-5aba-5ee0-baa7-ae34d567f092",
+                "version": ""
+            },
+            {
+                "className": "GameManager",
+                "color": 0,
+                "definition": {
+                    "attributes": [
+                        {
+                            "name": "vieMaximale",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "delaiEntreManchesMs",
+                            "type": "INTEGER"
+                        }
+                    ],
+                    "inputs": [
+                        {
+                            "name": "commande",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "resultatJoueur",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "resultatAdversaire",
+                            "type": "STRING"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "nouvelleManche",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "etatPartie",
+                            "type": "STRING"
+                        }
+                    ]
+                },
+                "description": "",
+                "icon": -1,
+                "package": "",
+                "plugin": "ingescape_class",
+                "uuid": "616fb10a-75b0-4d5b-ad5a-f09da08392b0",
+                "version": ""
+            },
+            {
+                "className": "TypingAgent",
+                "color": 0,
+                "definition": {
+                    "attributes": [
+                        {
+                            "name": "langue",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "longueurMinMot",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "longueurMaxMot",
+                            "type": "INTEGER"
+                        }
+                    ],
+                    "inputs": [
+                        {
+                            "name": "texteChat",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "nouvelleManche",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "resultatAdversaire",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "affichagePret",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "etatPartie",
+                            "type": "STRING"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "commande",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "manche",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "resultatJoueur",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "retourSaisie",
+                            "type": "STRING"
+                        }
+                    ]
+                },
+                "description": "",
+                "icon": -1,
+                "package": "",
+                "plugin": "ingescape_class",
+                "uuid": "0140acfa-c6bd-4806-9d62-1944eced9f32",
+                "version": ""
+            },
+            {
+                "className": "BotAgent",
+                "color": 0,
+                "definition": {
+                    "attributes": [
+                        {
+                            "name": "caracteresParSeconde",
+                            "type": "DOUBLE"
+                        },
+                        {
+                            "name": "variabilite",
+                            "type": "DOUBLE"
+                        }
+                    ],
+                    "inputs": [
+                        {
+                            "name": "manche",
+                            "type": "STRING"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "resultatAdversaire",
+                            "type": "STRING"
+                        }
+                    ]
+                },
+                "description": "",
+                "icon": -1,
+                "package": "",
+                "plugin": "ingescape_class",
+                "uuid": "c5dcc19d-8b45-4560-8a0e-15b6923ca9d7",
+                "version": ""
+            },
+            {
+                "className": "DisplayAgent",
+                "color": 0,
+                "definition": {
+                    "inputs": [
+                        {
+                            "name": "etatPartie",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "manche",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "retourSaisie",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "largeurTableau",
+                            "type": "INTEGER"
+                        },
+                        {
+                            "name": "hauteurTableau",
+                            "type": "INTEGER"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "titre",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "couleurFond",
+                            "type": "STRING"
+                        },
+                        {
+                            "name": "etiquettesVisibles",
+                            "type": "BOOL"
+                        },
+                        {
+                            "name": "affichagePret",
+                            "type": "STRING"
+                        }
+                    ],
+                    "services": [
+                        {
+                            "arguments": [
+                                {
+                                    "name": "elementId",
+                                    "type": "INTEGER"
+                                }
+                            ],
+                            "name": "elementCreated"
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "succeeded",
+                                    "type": "BOOL"
+                                }
+                            ],
+                            "name": "actionResult"
+                        },
+                        {
+                            "arguments": [
+                                {
+                                    "name": "width",
+                                    "type": "INTEGER"
+                                },
+                                {
+                                    "name": "height",
+                                    "type": "INTEGER"
+                                }
+                            ],
+                            "name": "getWhiteboardSizeResult"
+                        }
+                    ]
+                },
+                "description": "",
+                "icon": -1,
+                "package": "",
+                "plugin": "ingescape_class",
+                "uuid": "77c16df0-57be-463c-a832-e3cba58c54d4",
+                "version": ""
+            }
+        ]
+    },
+    "systemViews": [
+        {
+            "children": [
+                {
+                    "agent": {
+                    },
+                    "class": "118ec52d-5aba-5ee0-baa7-ae34d567f092",
+                    "height": 254,
+                    "name": "Whiteboard",
+                    "simulationTime": 5000,
+                    "uuid": "4ec4db03-83e1-4554-b76e-2e59580eb32c",
+                    "width": 252,
+                    "x": 20,
+                    "y": 320,
+                    "z": 0
+                },
+                {
+                    "agent": {
+                        "instances": [
+                            {
+                                "commandLine": "C:\\Users\\mariu\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+                                "hostname": "DESKTOP-R4Q2NLV",
+                                "ip": "172.17.153.55",
+                                "isAttachedToCircle": false,
+                                "mac": "38:D5:7A:65:84:CB",
+                                "uuid": "944e2d4e-915c-4272-ac1f-841f44df49d6"
+                            }
+                        ]
+                    },
+                    "class": "616fb10a-75b0-4d5b-ad5a-f09da08392b0",
+                    "height": 254,
+                    "name": "GameManager",
+                    "simulationTime": 5000,
+                    "uuid": "045fdcc8-3eb5-4943-9cf2-14efc73c7cb5",
+                    "width": 252,
+                    "x": 980,
+                    "y": 170,
+                    "z": 0.01
+                },
+                {
+                    "agent": {
+                        "instances": [
+                            {
+                                "commandLine": "C:\\Users\\mariu\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+                                "hostname": "DESKTOP-R4Q2NLV",
+                                "ip": "172.17.153.55",
+                                "isAttachedToCircle": false,
+                                "mac": "38:D5:7A:65:84:CB",
+                                "uuid": "0e61c10f-c3e6-4ced-a012-aef4bd722cb5"
+                            }
+                        ]
+                    },
+                    "class": "0140acfa-c6bd-4806-9d62-1944eced9f32",
+                    "height": 254,
+                    "name": "TypingAgent",
+                    "simulationTime": 5000,
+                    "uuid": "54497af9-badf-4453-8041-caeb6d79004a",
+                    "width": 252,
+                    "x": 450.972474012474,
+                    "y": 172.9027525987526,
+                    "z": 0.03
+                },
+                {
+                    "agent": {
+                        "instances": [
+                            {
+                                "commandLine": "C:\\Users\\mariu\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+                                "hostname": "DESKTOP-R4Q2NLV",
+                                "ip": "172.17.153.55",
+                                "isAttachedToCircle": false,
+                                "mac": "38:D5:7A:65:84:CB",
+                                "uuid": "ff57f1e0-65c6-4187-852b-8927e9fbb9bf"
+                            }
+                        ]
+                    },
+                    "class": "c5dcc19d-8b45-4560-8a0e-15b6923ca9d7",
+                    "height": 254,
+                    "name": "BotAgent",
+                    "simulationTime": 5000,
+                    "uuid": "bac1725f-9e3b-4ca4-8e79-3bcfbf80563f",
+                    "width": 252,
+                    "x": 392.9614303534305,
+                    "y": -129.1724906444906,
+                    "z": 0.02
+                },
+                {
+                    "agent": {
+                        "instances": [
+                            {
+                                "commandLine": "C:\\Users\\mariu\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+                                "hostname": "DESKTOP-R4Q2NLV",
+                                "ip": "172.17.153.55",
+                                "isAttachedToCircle": false,
+                                "mac": "38:D5:7A:65:84:CB",
+                                "uuid": "98194562-4c39-4862-93fe-af613bbfd637"
+                            }
+                        ]
+                    },
+                    "class": "77c16df0-57be-463c-a832-e3cba58c54d4",
+                    "height": 254,
+                    "name": "DisplayAgent",
+                    "simulationTime": 5000,
+                    "uuid": "1e9b362c-196e-48eb-a8a1-09ce6e549443",
+                    "width": 252,
+                    "x": 493.06238669438676,
+                    "y": 609.4917588357586,
+                    "z": 0.04
+                },
+                {
+                    "data": {
+                        "entries": [
+                            "TEST CONNEXION"
+                        ],
+                        "value_type": "STRING"
+                    },
+                    "height": 88,
+                    "isExpanded": true,
+                    "name": "",
+                    "tool": "com.ingescape.circle.tool.writer",
+                    "uuid": "dc83acbd-ff65-4ed0-9268-da0fc313e8e5",
+                    "width": 250,
+                    "x": -136.31952067529264,
+                    "y": 96.49629556769975,
+                    "z": 0.05
+                }
+            ],
+            "links": {
+                "mappings": [
+                    {
+                        "from": "TypingAgent",
+                        "fromInput": "texteChat",
+                        "to": "Whiteboard",
+                        "toOutput": "lastChatMessage"
+                    },
+                    {
+                        "from": "DisplayAgent",
+                        "fromInput": "largeurTableau",
+                        "to": "Whiteboard",
+                        "toOutput": "whiteboardWidth"
+                    },
+                    {
+                        "from": "DisplayAgent",
+                        "fromInput": "hauteurTableau",
+                        "to": "Whiteboard",
+                        "toOutput": "whiteboardHeight"
+                    },
+                    {
+                        "from": "GameManager",
+                        "fromInput": "commande",
+                        "to": "TypingAgent",
+                        "toOutput": "commande"
+                    },
+                    {
+                        "from": "GameManager",
+                        "fromInput": "resultatJoueur",
+                        "to": "TypingAgent",
+                        "toOutput": "resultatJoueur"
+                    },
+                    {
+                        "from": "BotAgent",
+                        "fromInput": "manche",
+                        "to": "TypingAgent",
+                        "toOutput": "manche"
+                    },
+                    {
+                        "from": "DisplayAgent",
+                        "fromInput": "manche",
+                        "to": "TypingAgent",
+                        "toOutput": "manche"
+                    },
+                    {
+                        "from": "DisplayAgent",
+                        "fromInput": "retourSaisie",
+                        "to": "TypingAgent",
+                        "toOutput": "retourSaisie"
+                    },
+                    {
+                        "from": "TypingAgent",
+                        "fromInput": "nouvelleManche",
+                        "to": "GameManager",
+                        "toOutput": "nouvelleManche"
+                    },
+                    {
+                        "from": "DisplayAgent",
+                        "fromInput": "etatPartie",
+                        "to": "GameManager",
+                        "toOutput": "etatPartie"
+                    },
+                    {
+                        "from": "GameManager",
+                        "fromInput": "resultatAdversaire",
+                        "to": "BotAgent",
+                        "toOutput": "resultatAdversaire"
+                    },
+                    {
+                        "from": "Whiteboard",
+                        "fromInput": "title",
+                        "to": "DisplayAgent",
+                        "toOutput": "titre"
+                    },
+                    {
+                        "from": "Whiteboard",
+                        "fromInput": "backgroundColor",
+                        "to": "DisplayAgent",
+                        "toOutput": "couleurFond"
+                    },
+                    {
+                        "from": "Whiteboard",
+                        "fromInput": "labelsVisible",
+                        "to": "DisplayAgent",
+                        "toOutput": "etiquettesVisibles"
+                    },
+                    {
+                        "from": "TypingAgent",
+                        "fromInput": "resultatAdversaire",
+                        "to": "BotAgent",
+                        "toOutput": "resultatAdversaire"
+                    },
+                    {
+                        "from": "TypingAgent",
+                        "fromInput": "affichagePret",
+                        "to": "DisplayAgent",
+                        "toOutput": "affichagePret"
+                    },
+                    {
+                        "from": "TypingAgent",
+                        "fromInput": "etatPartie",
+                        "to": "GameManager",
+                        "toOutput": "etatPartie"
+                    }
+                ],
+                "others": [
+                    {
+                        "destination": "4ec4db03-83e1-4554-b76e-2e59580eb32c",
+                        "destinationIO": {
+                            "name": "title",
+                            "type": "INPUT"
+                        },
+                        "source": "dc83acbd-ff65-4ed0-9268-da0fc313e8e5",
+                        "sourceIO": {
+                            "name": "value",
+                            "type": "OUTPUT"
+                        }
+                    }
+                ]
+            },
+            "name": "SpeedWordGame"
+        }
+    ]
+}

@@ -1,0 +1,20 @@
+{
+  "mappings": [
+    {
+      "fromInput": "commande",
+      "toAgent": "TypingAgent",
+      "toOutput": "commande"
+    },
+    {
+      "fromInput": "resultatJoueur",
+      "toAgent": "TypingAgent",
+      "toOutput": "resultatJoueur"
+    },
+    {
+      "fromInput": "resultatAdversaire",
+      "toAgent": "BotAgent",
+      "toOutput": "resultatAdversaire"
+    }
+  ],
+  "splits": []
+}

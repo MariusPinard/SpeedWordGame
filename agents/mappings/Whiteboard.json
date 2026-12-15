@@ -1,0 +1,20 @@
+{
+  "mappings": [
+    {
+      "fromInput": "title",
+      "toAgent": "DisplayAgent",
+      "toOutput": "titre"
+    },
+    {
+      "fromInput": "backgroundColor",
+      "toAgent": "DisplayAgent",
+      "toOutput": "couleurFond"
+    },
+    {
+      "fromInput": "labelsVisible",
+      "toAgent": "DisplayAgent",
+      "toOutput": "etiquettesVisibles"
+    }
+  ],
+  "splits": []
+}

@@ -1,0 +1,30 @@
+{
+  "mappings": [
+    {
+      "fromInput": "texteChat",
+      "toAgent": "Whiteboard",
+      "toOutput": "lastChatMessage"
+    },
+    {
+      "fromInput": "nouvelleManche",
+      "toAgent": "GameManager",
+      "toOutput": "nouvelleManche"
+    },
+    {
+      "fromInput": "resultatAdversaire",
+      "toAgent": "BotAgent",
+      "toOutput": "resultatAdversaire"
+    },
+    {
+      "fromInput": "affichagePret",
+      "toAgent": "DisplayAgent",
+      "toOutput": "affichagePret"
+    },
+    {
+      "fromInput": "etatPartie",
+      "toAgent": "GameManager",
+      "toOutput": "etatPartie"
+    }
+  ],
+  "splits": []
+}
