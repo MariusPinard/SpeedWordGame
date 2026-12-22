@@ -1,9 +1,13 @@
 """Réconcilie la scène avec les réponses asynchrones de Whiteboard."""
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import logging
 
 from . import medieval_scene
-from .protocol import ACTIVE_STATES, identity, key, new_id
+from .protocol import ACTIVE_STATES, AGENTS, identity, key, new_id
+
+PHASE_ORDER = {"prepare": 0, "show": 1, "start": 2}
+RESULT_SECONDS = 2
+WORD_FRAME = ("word-rim", "word-card", "word-gold")
 
 
 class DisplayAgent:
@@ -11,6 +15,8 @@ class DisplayAgent:
         self.io = io
         self.state = None
         self.rounds = OrderedDict()
+        self.retired = deque(maxlen=256)
+        self.abandoned = deque(maxlen=32)
         self.feedback = None
         self.width = self.height = 0
         self.size_at = 0
@@ -19,52 +25,77 @@ class DisplayAgent:
         self.pending = None
         self.ready = None
         self.failed = False
+        self.correlated = False
+        self.retry_at = None
+        self.retry_used = False
         self.needs_clear = True
         self.replace_text = False
         self.round_number = 0
-        self.last_winner = None
+        self.last_result = None
+
+    def reset_board(self):
+        self.elements.clear()
+        self.pending = self.ready = None
+        self.needs_clear = True
+        self.replace_text = False
+        self.width = self.height = self.size_at = 0
+        self.size = (0, 0)
 
     def on_peer(self, event, name, now):
-        if event == "exit" and name == "GameManager":
-            self.state = self.feedback = self.ready = None
+        if event == "exit" and name in AGENTS - {"DisplayAgent"}:
+            if self.state and self.state["gameId"] is not None:
+                self.abandoned.append(self.state["gameId"])
+            if name == "GameManager":
+                self.state = None
+            self.feedback = self.ready = None
             self.rounds.clear()
             self.round_number = 0
-            self.last_winner = None
+            self.last_result = None
+            if name == "Whiteboard":
+                self.reset_board()
+                self.retry_at = None
         if event == "ready" and name == "Whiteboard":
-            self.elements.clear()
-            self.pending = self.ready = None
-            self.failed = False
-            self.needs_clear = True
-            self.replace_text = False
-            self.width = self.height = self.size_at = 0
-            self.size = (0, 0)
+            self.reset_board()
+            self.failed = self.correlated = self.retry_used = False
+            self.retry_at = None
+            logging.info("Reconstruction de la scène Whiteboard")
             self.io.emit("titre", "SpeedWordGame")
             self.io.emit("couleurFond", medieval_scene.SKY)
             self.io.emit("etiquettesVisibles", False)
-        if event == "exit" and name == "Whiteboard":
-            self.pending = None
 
     def on_input(self, port, message, now):
         if port == "etatPartie":
+            if message["gameId"] in self.abandoned:
+                return
             if self.state is not None and message["revision"] <= self.state["revision"]:
                 return
             if self.state is None or message["gameId"] != self.state["gameId"]:
                 self.round_number = 0
-                self.last_winner = None
+                self.last_result = None
             if message["state"] in ACTIVE_STATES and (
                 self.state is None or key(message) != key(self.state)
             ):
                 self.round_number += 1
-            if message["state"] == "ROUND_RESULT":
-                self.last_winner = message["winner"]
+            if message["state"] == "ROUND_RESULT" and message["winner"]:
+                round_key = key(message)
+                if self.last_result is None or self.last_result[0] != round_key:
+                    self.last_result = round_key, message["winner"], now + RESULT_SECONDS
             self.state = message
         elif port == "manche":
-            if message["phase"] in {"prepare", "show"}:
-                self.rounds[key(message)] = message
+            if message["gameId"] in self.abandoned or key(message) in self.retired:
+                return
+            round_key = key(message)
+            phase = message["phase"]
+            if phase in PHASE_ORDER:
+                previous = self.rounds.get(round_key)
+                if previous and PHASE_ORDER[previous["phase"]] >= PHASE_ORDER[phase]:
+                    return
+                self.rounds[round_key] = message
                 if len(self.rounds) > 8:
                     self.rounds.popitem(last=False)
-            elif message["phase"] == "cancel":
-                self.rounds.pop(key(message), None)
+            elif phase == "cancel":
+                self.retired.append(round_key)
+                self.rounds.pop(round_key, None)
         elif port == "retourSaisie":
             self.feedback = message
         elif port in {"largeurTableau", "hauteurTableau"} and message > 0:
@@ -75,20 +106,30 @@ class DisplayAgent:
             self.size_at = now + .18
 
     def current_round(self):
-        if self.state and self.state["state"] in ACTIVE_STATES:
+        if self.state and self.state["gameId"] not in self.abandoned and self.state["state"] in ACTIVE_STATES:
             return self.rounds.get(key(self.state))
         return None
 
-    def scene(self):
+    def scene(self, now=0):
         current = self.current_round()
         incorrect = current and self.feedback and key(self.feedback) == key(current)
+        state = self.state if self.state and self.state["gameId"] not in self.abandoned else {}
+        winner = None
+        if self.last_result is not None:
+            _, last_winner, expires = self.last_result
+            if now < expires:
+                winner = last_winner
         return medieval_scene.scene(
-            *self.size, self.state or {}, current["word"] if current else None,
-            incorrect, self.round_number, self.last_winner,
+            *self.size, state, current["word"] if current else None,
+            incorrect, self.round_number, winner,
         )
 
-    def fail(self, reason):
-        logging.error("Scène Whiteboard suspendue : %s. Relancer DisplayAgent dans une scène dédiée.", reason)
+    def fail(self, reason, now):
+        if self.correlated and not self.retry_used:
+            self.retry_at = now + 2
+            logging.warning("Scène Whiteboard suspendue : %s. Reconstruction dans 2 s.", reason)
+        else:
+            logging.error("Scène Whiteboard suspendue : %s. Attente d'une reconnexion.", reason)
         self.failed = True
         self.pending = None
 
@@ -97,12 +138,12 @@ class DisplayAgent:
         if self.io.call(service, args, token):
             self.pending = (reply, role, value, token, now + 3)
         else:
-            self.fail(f"appel {service} non transmis")
+            self.fail(f"appel {service} non transmis", now)
 
     def change(self, role, value, now):
         element_id, previous = self.elements[role]
         is_text = len(value) == 4
-        if is_text and self.replace_text:
+        if is_text and (self.replace_text or (role == "round-result" and previous[3] != value[3])):
             self.send("remove", (element_id,), "actionResult", role, None, now)
             return
         if previous[1:3] != value[1:3]:
@@ -120,19 +161,38 @@ class DisplayAgent:
                 self.send(service, (element_id, name, desired), "actionResult", role, applied, now)
                 return
 
+    def sync_element(self, role, value, is_text, now):
+        existing = self.elements.get(role)
+        if existing is None:
+            service = "addText" if is_text else "addShape"
+            self.send(service, value, "elementCreated", role, value, now)
+        elif existing[1] != value:
+            self.change(role, value, now)
+        else:
+            return False
+        return True
+
     def tick(self, now):
-        if "Whiteboard" not in self.io.peers or self.failed:
+        if "Whiteboard" not in self.io.peers:
             return
+        if self.failed:
+            if self.retry_at is None or now < self.retry_at:
+                return
+            self.retry_used = True
+            self.failed = False
+            self.retry_at = None
+            self.elements.clear()
+            self.needs_clear = True
         if self.pending is not None:
             if now < self.pending[-1]:
                 return
             if self.pending[0] != "getWhiteboardSizeResult":
-                self.fail(f"réponse {self.pending[0]} absente")
+                self.fail(f"réponse {self.pending[0]} absente", now)
                 return
             self.pending = None
         if self.needs_clear:
             if not self.io.call("clear", (), new_id()):
-                self.fail("appel clear non transmis")
+                self.fail("appel clear non transmis", now)
                 return
             self.needs_clear = False
             if not (self.width and self.height):
@@ -142,22 +202,29 @@ class DisplayAgent:
                     return
         if now >= self.size_at:
             self.size = self.width, self.height
-        text, shapes = self.scene()
+        text, shapes = self.scene(now)
         desired = {**shapes, **text}
+        current = self.current_round()
+        if current and self.ready != key(current) and all(role in self.elements for role in WORD_FRAME):
+            for role in WORD_FRAME:
+                if self.sync_element(role, shapes[role], False, now):
+                    return
+            if self.sync_element("word", text["word"], True, now):
+                return
+            self.ready = key(current)
+            self.io.emit("affichagePret", identity(current))
+        panel = self.elements.get("score-panel")
+        if panel and panel[1] == shapes["score-panel"]:
+            for role in ("score-count", "round-result"):
+                if role in text and self.sync_element(role, text[role], True, now):
+                    return
         for role, (element_id, _) in self.elements.items():
             if role not in desired:
                 self.send("remove", (element_id,), "actionResult", role, None, now)
                 return
         for role, value in desired.items():
-            existing = self.elements.get(role)
-            if existing is None:
-                service = "addText" if role in text else "addShape"
-                self.send(service, value, "elementCreated", role, value, now)
+            if self.sync_element(role, value, role in text, now):
                 return
-            if existing[1] != value:
-                self.change(role, value, now)
-                return
-        current = self.current_round()
         if current and self.ready != key(current):
             self.ready = key(current)
             self.io.emit("affichagePret", identity(current))
@@ -166,7 +233,7 @@ class DisplayAgent:
         if name != "Whiteboard" or uuid != self.io.peers.get(name) or self.pending is None:
             return
         expected, role, value, sent_token, deadline = self.pending
-        if service != expected or (token and token != sent_token):
+        if service != expected or ((token or self.retry_used) and token != sent_token):
             return
         if service == "getWhiteboardSizeResult":
             self.pending = None
@@ -175,20 +242,21 @@ class DisplayAgent:
                 self.height = self.height or args[1]
             return
         if now >= deadline:
-            self.fail(f"réponse tardive à {expected}")
+            self.fail(f"réponse tardive à {expected}", now)
             return
+        self.correlated = self.correlated or token == sent_token
         self.pending = None
         if service == "elementCreated":
             if (len(args) != 1 or type(args[0]) is not int or args[0] < 0
                     or any(args[0] == element_id for element_id, _ in self.elements.values())):
-                self.fail("identifiant graphique invalide ou dupliqué")
+                self.fail("identifiant graphique invalide ou dupliqué", now)
                 return
             self.elements[role] = args[0], value
         elif args == (False,) and value is not None and len(value) == 4:
             logging.warning("Modification rejetée pour %s. Le texte sera recréé.", role)
             self.replace_text = True
         elif args != (True,):
-            self.fail(f"opération rejetée pour {role} (réponse {args!r})")
+            self.fail(f"opération rejetée pour {role} (réponse {args!r})", now)
         elif value is None:
             del self.elements[role]
         else:

@@ -3,6 +3,7 @@ import json
 from uuid import UUID, uuid4
 
 DIFFICULTIES = {"easy", "normal", "hard"}
+AGENTS = {"GameManager", "TypingAgent", "BotAgent", "DisplayAgent", "Whiteboard"}
 ACTIVE_STATES = {"PREPARATION", "PLAYING"}
 STATES = ACTIVE_STATES | {"MENU", "ROUND_RESULT", "GAME_OVER"}
 
@@ -54,6 +55,7 @@ def valid(port, m):
         difficulty, winner = m["difficulty"], m["winner"]
         return (
             number(m["revision"]) and one_of(state, STATES)
+            and ("managerId" not in m or is_id(m["managerId"]))
             and (game is None if state == "MENU" else is_id(game))
             and (round_id is None if state == "MENU" else is_id(round_id))
             and (difficulty is None if state == "MENU" else one_of(difficulty, DIFFICULTIES))
@@ -69,6 +71,8 @@ def valid(port, m):
         return (
             one_of(m["difficulty"], DIFFICULTIES)
             and one_of(m["phase"], {"prepare", "show", "start", "cancel"})
+            and ("countdownMs" not in m or (m["phase"] == "show"
+                 and number(m["countdownMs"], 1) and m["countdownMs"] <= 3000))
             and isinstance(m["word"], str) and bool(m["word"]) and m["word"].isalpha()
         )
     if port == "resultatAdversaire":

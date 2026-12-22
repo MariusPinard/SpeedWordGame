@@ -1,6 +1,8 @@
 """Adaptateur Ingescape 4.7.1. Les callbacks déposent les événements dans une file."""
 import argparse
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, ExitStack
+from functools import partial
 import json
 import logging
 import os
@@ -8,12 +10,13 @@ from pathlib import Path
 from queue import Empty, Queue
 import signal
 import time
+from uuid import UUID
 
 from .difficulty import NORMAL_SPEED, VARIABILITY
-from .protocol import decode, encode
+from .protocol import AGENTS, decode, encode
+from .statistics import RecordStore
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENTS = {"GameManager", "TypingAgent", "BotAgent", "DisplayAgent", "Whiteboard"}
 PARAMETERS = {
     "vieMaximale": 10, "delaiEntreManchesMs": 750, "langue": "fr",
     "longueurMinMot": 4, "longueurMaxMot": 10,
@@ -77,6 +80,7 @@ class Runtime:
         self.name = name
         self.peers = {}
         self.known = {}
+        self.manager_snapshots = {}
         self.events = Queue()
         self.outputs = {port["name"]: port["type"] for port in definition["outputs"]}
         self.check(igs.definition_load_str(json.dumps({"definition": {"name": name, **definition}})), "définition")
@@ -107,8 +111,9 @@ class Runtime:
     def submit_local(self, text, now, shown_round):
         self.events.put((now, "local", text, shown_round))
 
-    def submit_replay(self, game_id, now):
-        self.events.put((now, "replay", game_id))
+    def submit_play(self, difficulty, now):
+        if self.logic.state is not None:
+            self.events.put((now, "play", difficulty, self.logic.state["gameId"]))
 
     def peer_event(self, event, uuid, name, data, user_data):
         if name in AGENTS and event in {self.igs.AGENT_KNOWS_US, self.igs.AGENT_EXITED}:
@@ -119,6 +124,8 @@ class Runtime:
 
     def emit(self, port, value):
         if isinstance(value, dict):
+            if port == "etatPartie":
+                value = {**value, "managerId": str(UUID(self.igs.agent_uuid()))}
             value = encode(value)
         setter = getattr(self.igs, f"output_set_{SUFFIX[self.outputs[port]]}")
         self.check(setter(port, value), port)
@@ -136,15 +143,28 @@ class Runtime:
             port, raw = data
             value = raw if port in RAW_INPUTS else decode(port, raw)
             if value is not None:
+                # La publication d'état peut précéder notre notification de découverte.
+                if port == "etatPartie" and "managerId" in value:
+                    uuid = value["managerId"]
+                    manager = self.peers.get("GameManager")
+                    if manager is None or uuid != str(UUID(manager)):
+                        previous = self.manager_snapshots.get(uuid)
+                        if previous is None or value["revision"] > previous["revision"]:
+                            self.manager_snapshots[uuid] = value
+                        if len(self.manager_snapshots) > 4:
+                            self.manager_snapshots.pop(next(iter(self.manager_snapshots)))
+                        return
                 self.logic.on_input(port, value, now)
         elif category == "reply":
             self.logic.on_reply(*data, now)
         elif category == "local":
             text, shown_round = data
             self.logic.submit_local(text, now, shown_round)
-        elif category == "replay":
-            game_id, = data
-            self.logic.replay(game_id, now)
+        elif category == "play":
+            difficulty, game_id = data
+            # Une demande de revanche peut être restée en file après un retour au menu.
+            if self.logic.state is not None and self.logic.state["gameId"] == game_id:
+                self.logic.play_from_panel(difficulty, now)
         else:
             event, uuid, name = data
             if event == self.igs.AGENT_KNOWS_US:
@@ -152,19 +172,27 @@ class Runtime:
                 available[uuid] = None
                 if name in self.peers:
                     return
-                self.peers[name] = uuid
-                self.logic.on_peer("ready", name, now)
-                logging.info("Agent connecté : %s", name)
+                self.connect(name, uuid, now)
             else:
                 available = self.known.get(name, {})
                 available.pop(uuid, None)
+                if name == "GameManager":
+                    self.manager_snapshots.pop(str(UUID(uuid)), None)
                 if self.peers.get(name) == uuid:
                     del self.peers[name]
                     self.logic.on_peer("exit", name, now)
-                    logging.info("Agent déconnecté : %s", name)
+                    logging.info("Agent déconnecté : %s (%s)", name, uuid)
                     if available:
-                        self.peers[name] = next(iter(available))
-                        self.logic.on_peer("ready", name, now)
+                        self.connect(name, next(iter(available)), now)
+
+    def connect(self, name, uuid, now):
+        self.peers[name] = uuid
+        logging.info("Agent connecté : %s (%s)", name, uuid)
+        self.logic.on_peer("ready", name, now)
+        if name == "GameManager":
+            snapshot = self.manager_snapshots.pop(str(UUID(uuid)), None)
+            if snapshot is not None:
+                self.logic.on_input("etatPartie", snapshot, now)
 
     def step(self, timeout):
         tick = getattr(self.logic, "tick", None)
@@ -197,7 +225,11 @@ def main(name, definition, factory):
     if device is None:
         return
     logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{name}] %(message)s")
-    with stop_request(options.stop_file) as should_stop:
+    with stop_request(options.stop_file) as should_stop, ExitStack() as cleanup:
+        if name == "TypingAgent":
+            records = RecordStore()
+            worker = cleanup.enter_context(ThreadPoolExecutor(max_workers=1))
+            factory = partial(factory, save_record=lambda level, score: worker.submit(records.update, level, score))
         runtime = Runtime(igs, name, definition, factory)
         if should_stop():
             return

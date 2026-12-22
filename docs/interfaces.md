@@ -6,7 +6,7 @@ Les ports ci-dessous sont de type STRING sauf indication contraire. Les paramèt
 
 | Agent | Entrées | Sorties | Paramètres | Services exposés |
 | --- | --- | --- | --- | --- |
-| GameManager | `commande`, `resultatJoueur`, `resultatAdversaire` | `nouvelleManche`, `etatPartie` | `vieMaximale` INTEGER 10, `delaiEntreManchesMs` INTEGER 750 | Aucun |
+| GameManager | `commande`, `resultatJoueur`, `resultatAdversaire` | `nouvelleManche`, `etatPartie` | `vieMaximale` INTEGER 10, `delaiEntreManchesMs` INTEGER (attribut historique du modèle) | Aucun |
 | TypingAgent | `texteChat`, `nouvelleManche`, `resultatAdversaire`, `affichagePret`, `etatPartie` | `commande`, `manche`, `resultatJoueur`, `retourSaisie` | `langue` STRING fr, `longueurMinMot` INTEGER 4, `longueurMaxMot` INTEGER 10 | Aucun |
 | BotAgent | `manche` | `resultatAdversaire` | `caracteresParSeconde` DOUBLE 1.8, `variabilite` DOUBLE 0.10 au lancement Python | Aucun |
 | DisplayAgent | `etatPartie`, `manche`, `retourSaisie`, `largeurTableau` INTEGER, `hauteurTableau` INTEGER | `titre`, `couleurFond`, `etiquettesVisibles` BOOL, `affichagePret` | Aucun | `elementCreated(elementId: INTEGER)`, `actionResult(succeeded: BOOL)`, `getWhiteboardSizeResult(width: INTEGER, height: INTEGER)` |
@@ -19,12 +19,12 @@ Les ports ci-dessous sont de type STRING sauf indication contraire. Les paramèt
 | --- | --- |
 | `commande` | `commandId` UUID, `action` = `start` ou `restart`, `difficulty`, `targetGameId` UUID ou null au menu initial. |
 | `nouvelleManche` | `gameId`, `roundId`, `difficulty`. |
-| `manche` | Champs de `nouvelleManche`, `phase` = `prepare`, `start` ou `cancel`, `word` chaîne. `show` reste accepté par le décodeur comme phase d’affichage héritée. Seule `start` lance le bot. Le prototype précédent attendait un champ supplémentaire. Redémarrer ensemble les quatre agents lors de la mise à jour. |
+| `manche` | Champs de `nouvelleManche`, `phase` = `prepare`, `show`, `start` ou `cancel`, `word` chaîne. Le décodeur v1 accepte la phase historique `show` et son champ facultatif `countdownMs`. Seule la phase `start` lance le bot. |
 | `resultatAdversaire` | `gameId`, `roundId`, `completionMs` entier strictement positif. Durée virtuelle publiée à la fin de la simulation. |
 | `affichagePret` | `gameId`, `roundId`. Accusé applicatif de révélation. |
-| `resultatJoueur` | `gameId`, `roundId`, `status` = `correct` ou `timeout`, `elapsedMs` entier ≥ 0 pour `correct`, null pour `timeout`. |
+| `resultatJoueur` | `gameId`, `roundId`, `status` = `correct` ou `timeout`, `elapsedMs` entier ≥ 0 pour `correct`, null pour `timeout`. Le résultat historique `timeout` reste décodable. Le bot clôt la manche en publiant directement son résultat. |
 | `retourSaisie` | `gameId`, `roundId`, `code` = `incorrect`. |
-| `etatPartie` | `revision` entier croissant par incarnation de GameManager, `state` = `MENU`, `PREPARATION`, `PLAYING`, `ROUND_RESULT` ou `GAME_OVER`, `gameId`, `roundId`, `difficulty`, `maxHealth`, `playerHealth`, `botHealth`, `score`, `winner` = `player`, `bot` ou null. Les identifiants, la difficulté et le gagnant peuvent être null lorsqu’ils sont sans objet. |
+| `etatPartie` | `revision` entier croissant par incarnation de GameManager, `state` = `MENU`, `PREPARATION`, `PLAYING`, `ROUND_RESULT` ou `GAME_OVER`, `gameId`, `roundId`, `difficulty`, `maxHealth`, `playerHealth`, `botHealth`, `score`, `winner` = `player`, `bot` ou null. Les identifiants, la difficulté et le gagnant peuvent être null lorsqu’ils sont sans objet. V2 fournit aussi `managerId` (UUID facultatif de l’instance réseau GameManager). |
 
 Dans le panneau de saisie, `/easy`, `/normal` et `/hard` choisissent le niveau pour la prochaine partie. `/start` démarre depuis le menu ou la fin, `/restart` remet la partie à zéro et `/help` affiche l’aide. Les raccourcis `/jouer facile|normal|difficile` et `/recommencer facile|normal|difficile` combinent ces actions. Taper uniquement le mot, par exemple `château`, puis Entrée. TypingAgent normalise le mot en NFC et respecte la casse et les accents. Le panneau associe en interne chaque tentative à la manche ouverte au moment de la saisie. Voir les [limites du texte brut relayé par le chat](whiteboard_input.md).
 

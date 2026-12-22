@@ -1,15 +1,16 @@
 """Machine à états et arbitrage, indépendants du transport."""
-from .protocol import ACTIVE_STATES, key, new_id
+import logging
 
-PARTICIPANTS = {"Whiteboard", "TypingAgent", "BotAgent", "DisplayAgent"}
+from .protocol import ACTIVE_STATES, AGENTS, key, new_id
+
+PARTICIPANTS = AGENTS - {"GameManager"}
 
 
 class GameManager:
     def __init__(self, io, params):
         self.io = io
         self.health = params["vieMaximale"]
-        self.delay = params["delaiEntreManchesMs"] / 1000
-        if self.health <= 0 or self.delay < 0:
+        if self.health <= 0:
             raise ValueError("Paramètres GameManager invalides")
         self.revision = -1
         self.commands = set()
@@ -21,7 +22,6 @@ class GameManager:
         self.player_health = self.bot_health = self.health
         self.score = 0
         self.deadline = None
-        self.results = {}
 
     def snapshot(self):
         return dict(
@@ -38,14 +38,14 @@ class GameManager:
         if name not in PARTICIPANTS:
             return
         if event == "exit" and self.game is not None:
+            logging.info("Retour au menu après la déconnexion de %s", name)
             self.reset()
             self.publish()
         elif event == "ready":
-            self.io.emit("etatPartie", self.snapshot())
+            self.publish()
 
     def start_round(self, now):
         self.round = new_id()
-        self.results = {}
         self.winner = None
         self.state = "PREPARATION"
         self.deadline = now + 30
@@ -78,16 +78,9 @@ class GameManager:
         if now >= self.deadline:
             self.tick(now)
             return
-        if port in self.results:
+        if port == "resultatJoueur" and message["status"] != "correct":
             return
-        self.results[port] = message
-        if len(self.results) == 1:
-            self.state = "PLAYING"
-            self.publish()
-            return
-        player = self.results["resultatJoueur"]
-        bot_ms = self.results["resultatAdversaire"]["completionMs"]
-        if player["status"] == "correct" and player["elapsedMs"] < bot_ms:
+        if port == "resultatJoueur":
             self.winner = "player"
             self.bot_health -= 1
             self.score += 1
@@ -95,14 +88,14 @@ class GameManager:
             self.winner = "bot"
             self.player_health -= 1
         self.state = "ROUND_RESULT" if self.player_health and self.bot_health else "GAME_OVER"
-        self.deadline = now + self.delay if self.state == "ROUND_RESULT" else None
+        self.deadline = None
         self.publish()
+        if self.state == "ROUND_RESULT":
+            self.start_round(now)
 
     def tick(self, now):
         if self.deadline is None or now < self.deadline:
             return
-        if self.state == "ROUND_RESULT":
-            self.start_round(now)
-        else:
-            self.reset()
-            self.publish()
+        logging.warning("Délai de manche dépassé. Retour au menu.")
+        self.reset()
+        self.publish()

@@ -28,8 +28,7 @@ class WhiteboardAnchor:
             self.root.deiconify()
             self.root.update_idletasks()
         self.panel = self.user.GetAncestor(self.root.winfo_id(), 2)  # GA_ROOT
-        self.root.withdraw()
-        self.shown = False
+        self.anchored = False
         self.previous_foreground = None
         self.position = None
 
@@ -40,27 +39,24 @@ class WhiteboardAnchor:
         if (not board or not self.user.IsWindowVisible(board) or self.user.IsIconic(board)
                 or foreground not in (board, self.panel)
                 or not self.user.GetClientRect(board, rect)):
-            if self.shown:
-                self.root.withdraw()
-                self.shown = False
+            if self.anchored:
+                # HWND_NOTOPMOST, conserver la position et le focus du bureau.
+                self.user.SetWindowPos(self.panel, HWND(-2), 0, 0, 0, 0, 0x0013)
+                self.anchored = False
+                self.position = None
             self.previous_foreground = foreground
             return False
 
         corner = POINT(rect.right, rect.bottom)
         if not self.user.ClientToScreen(board, corner):
             return False
-        if not self.shown:
-            self.root.deiconify()
-            self.root.update_idletasks()
-            self.panel = self.user.GetAncestor(self.root.winfo_id(), 2)
-            self.position = None
-            self.shown = True
         x = corner.x - self.root.winfo_width() - 24
         y = corner.y - self.root.winfo_height() - 60
         if (x, y) != self.position:
             # HWND_TOPMOST, sans redimensionnement ni activation implicite.
             if self.user.SetWindowPos(self.panel, HWND(-1), x, y, 0, 0, 0x0011):
                 self.position = x, y
+                self.anchored = True
         focus = foreground == board and self.previous_foreground != board
         self.previous_foreground = foreground
         if focus:

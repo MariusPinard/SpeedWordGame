@@ -39,18 +39,18 @@ def test_no_early_answer_then_wrong_and_correct():
     assert events[-1][0] == "retourSaisie"
     agent.submit_local(word, 10.5, agent.open_round())
     assert events[-1][0] == "resultatJoueur" and events[-1][1]["elapsedMs"] == 500
-    agent.chat(word, 11)
+    agent.chat(word, 14)
     assert len(events) == 4
 
 
 def test_bot_ends_window_and_retires_round():
     agent, message, events = build()
     agent.on_input("affichagePret", message, 1)
-    agent.on_input("resultatAdversaire", dict(message, completionMs=1000), 2)
-    assert events[-1][1]["status"] == "timeout"
-    agent.chat(agent.round["word"], 2.1)
-    assert len(events) == 3
-    agent.on_input("etatPartie", dict(message, state="ROUND_RESULT", revision=2), 3)
+    agent.on_input("resultatAdversaire", dict(message, completionMs=1000), 5)
+    assert agent.open_round() is None
+    agent.chat(agent.round["word"], 5.1)
+    assert len(events) == 2
+    agent.on_input("etatPartie", dict(message, state="ROUND_RESULT", revision=2), 6)
     assert events[-1][1]["phase"] == "cancel"
 
 
@@ -71,7 +71,8 @@ def test_unique_words_old_entry_and_restart():
 
     agent.submit_local("/easy", 21, None)
     agent.submit_local("/restart", 22, None)
-    assert events[-1][1]["action"] == "restart" and events[-1][1]["difficulty"] == "easy"
+    assert events[-2][1]["action"] == "restart" and events[-2][1]["difficulty"] == "easy"
+    assert events[-1][1]["phase"] == "cancel"
     restarted = dict(first, gameId=new_id(), roundId=new_id())
     agent.on_input("etatPartie", dict(restarted, state="PREPARATION", revision=20), 23)
     agent.on_input("nouvelleManche", restarted, 23)
@@ -86,3 +87,13 @@ def test_dictionnaire_epuise_ne_rejoue_pas_un_mot(tmp_path):
     assert generator.choose() is None
     generator.reset()
     assert generator.choose() == "arbre"
+
+
+def test_complete_submission_normalizes_pasted_accent_and_trims_spaces():
+    agent, message, events = build()
+    agent.round["word"] = "château"
+    agent.on_input("affichagePret", message, 1)
+    agent.submit_local("château", 2, ("stale", "round"))
+    assert len(events) == 2
+    agent.submit_local(" cha\u0302teau ", 2, agent.open_round())
+    assert events[-1] == ("resultatJoueur", {**identity(message), "status": "correct", "elapsedMs": 1000})
