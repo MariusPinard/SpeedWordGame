@@ -3,7 +3,7 @@ from collections import deque
 from random import uniform
 
 from .difficulty import NORMAL_SPEED, PROFILES, VARIABILITY
-from .protocol import identity, key
+from .protocol import AGENTS, identity, key
 
 
 def completion_ms(word, difficulty, speed=NORMAL_SPEED, variability=VARIABILITY, draw=uniform):
@@ -21,11 +21,21 @@ class BotAgent:
         self.variability = params["variabilite"]
         completion_ms("test", "normal", self.speed, self.variability, lambda a, b: 1)
         self.active = None
+        self.prepared = None
+        self.unavailable = set()
         self.retired = deque(maxlen=256)
 
     def on_peer(self, event, name, now):
-        if event == "exit" and name in {"TypingAgent", "GameManager"}:
+        if name not in AGENTS - {"BotAgent"}:
+            return
+        if event == "exit":
+            self.unavailable.add(name)
             self.cancel()
+            if self.prepared is not None:
+                self.retired.append(self.prepared)
+                self.prepared = None
+        elif event == "ready":
+            self.unavailable.discard(name)
 
     def cancel(self):
         if self.active is not None:
@@ -39,12 +49,25 @@ class BotAgent:
             if self.active is not None and key(self.active[0]) == identity_key:
                 self.cancel()
             self.retired.append(identity_key)
+            if self.prepared == identity_key:
+                self.prepared = None
             return
-        if phase != "start" or identity_key in self.retired:
+        if identity_key in self.retired:
+            return
+        if self.unavailable:
+            self.retired.append(identity_key)
             return
         if self.active is not None and identity_key == key(self.active[0]):
             return
+        if phase == "prepare":
+            if self.prepared is not None and self.prepared != identity_key:
+                self.retired.append(self.prepared)
+            self.prepared = identity_key
+            return
+        if phase != "start" or (self.prepared is not None and self.prepared != identity_key):
+            return
         self.cancel()
+        self.prepared = None
         duration = completion_ms(message["word"], message["difficulty"], self.speed, self.variability)
         self.active = message, duration, now + duration / 1000
 

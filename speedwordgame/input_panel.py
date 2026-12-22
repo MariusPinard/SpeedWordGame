@@ -4,75 +4,152 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+from .difficulty import LABELS
+
 
 class InputPanel:
     def __init__(self, runtime, root, attach=True):
         self.runtime = runtime
         self.root = root
         self.round = None
-        self.replay_pending_until = None
-        self.root.title("SpeedWordGame – Saisie")
+        self.mode = None
+        self.replay_game = None
+        self.root.title("SpeedWordGame")
         self.root.resizable(False, False)
         content = ttk.Frame(root, padding=10)
         content.pack(fill="both", expand=True)
-        self.hint = ttk.Label(content, text="Tapez /start, puis Entrée")
-        self.hint.pack(anchor="w", pady=(0, 5))
-        self.entry = ttk.Entry(content, width=29, font=("TkDefaultFont", 13))
+        ttk.Label(content, text="SpeedWordGame", font=("TkDefaultFont", 18, "bold")).pack(anchor="w")
+        self.connection = ttk.Label(content, wraplength=320)
+        self.connection.pack(anchor="w", pady=(2, 8))
+        self.menu = ttk.Frame(content)
+        self.difficulty = tk.StringVar(root, runtime.logic.difficulty)
+        self.difficulty_options(self.menu, self.difficulty, self.select_difficulty)
+        self.play_button = ttk.Button(self.menu, text="Jouer", command=lambda: self.play(self.difficulty.get()))
+        self.play_button.pack(fill="x", pady=(6, 0))
+        self.game = ttk.Frame(content)
+        self.hint = ttk.Label(self.game, text="Préparation de la manche…")
+        self.hint.pack(anchor="w")
+        self.end = ttk.Frame(content)
+        self.outcome = ttk.Label(self.end)
+        self.outcome.pack(anchor="w")
+        self.statistics = ttk.Label(self.end, justify="left", wraplength=320)
+        self.statistics.pack(anchor="w", pady=(4, 0))
+        ttk.Label(self.end, text="Difficulté de la prochaine partie").pack(anchor="w", pady=(8, 0))
+        self.replay_difficulty = tk.StringVar(root)
+        self.difficulty_options(self.end, self.replay_difficulty)
+        self.replay_button = ttk.Button(self.end, text="Rejouer",
+                                        command=lambda: self.play(self.replay_difficulty.get()))
+        self.replay_button.pack(fill="x", pady=(6, 0))
+        self.entry = ttk.Entry(content, width=34, font=("TkDefaultFont", 13))
         self.entry.pack(fill="x")
         self.entry.bind("<Return>", self.submit)
         self.entry.bind("<KP_Enter>", self.submit)
-        ttk.Style(root).configure("Replay.TButton", padding=(12, 8))
-        self.replay_button = ttk.Button(content, text="Rejouer", command=self.replay, style="Replay.TButton")
+        self.instructions = ttk.Label(content, wraplength=320)
+        self.instructions.pack(anchor="w", pady=(4, 0))
         self.anchor = None
         if attach and sys.platform == "win32":
             from .windows_anchor import WhiteboardAnchor
             self.anchor = WhiteboardAnchor(root)
         self.entry.focus_set()
+        self.sync()
 
     def submit(self, event=None):
         now = time.monotonic()
         text = self.entry.get()
         self.entry.delete(0, tk.END)
-        self.runtime.submit_local(text, now, self.round)
+        if self.round is not None or text.lstrip().startswith("/"):
+            self.runtime.submit_local(text, now, self.round)
         return "break"
 
-    def replay(self):
-        state = self.runtime.logic.state
-        if not state or state["state"] != "GAME_OVER" or self.replay_pending_until is not None:
-            return
-        now = time.monotonic()
-        self.replay_pending_until = now + 3
-        self.replay_button.state(["disabled"])
-        self.entry.delete(0, tk.END)
-        self.entry.focus_set()
-        self.runtime.submit_replay(state["gameId"], now)
+    def difficulty_options(self, parent, selected, command=None):
+        options = ttk.Frame(parent)
+        options.pack(anchor="w")
+        for value, label in LABELS.items():
+            ttk.Radiobutton(options, text=label, value=value, variable=selected,
+                            command=command).pack(side="left")
 
-    def sync_replay(self):
-        state = self.runtime.logic.state
-        if not state or state["state"] != "GAME_OVER":
-            self.replay_pending_until = None
-            if self.replay_button.winfo_manager():
-                self.replay_button.pack_forget()
+    def play(self, difficulty):
+        now = time.monotonic()
+        if not self.runtime.logic.can_play(now):
             return
-        if not self.replay_button.winfo_manager():
-            self.replay_button.pack(fill="x", pady=(8, 0))
-        if self.replay_pending_until is not None and time.monotonic() >= self.replay_pending_until:
-            self.replay_pending_until = None
-        if self.replay_pending_until is None and self.replay_button.instate(["disabled"]):
-            self.replay_button.state(["!disabled"])
+        for button in (self.play_button, self.replay_button):
+            button.state(["disabled"])
+        self.entry.delete(0, tk.END)
+        self.runtime.submit_play(difficulty, now)
+
+    def select_difficulty(self):
+        self.runtime.logic.difficulty = self.difficulty.get()
+
+    def sync(self):
+        logic = self.runtime.logic
+        now = time.monotonic()
+        if self.difficulty.get() != logic.difficulty:
+            self.difficulty.set(logic.difficulty)
+        mode = logic.panel_mode()
+        if mode != self.mode:
+            for frame in (self.menu, self.game, self.end):
+                frame.pack_forget()
+            {"MENU": self.menu, "GAME": self.game, "GAME_OVER": self.end}[mode].pack(
+                before=self.entry, fill="x", pady=(0, 8))
+            self.mode = mode
+        missing = logic.missing_peers()
+        if missing:
+            status = "En attente de connexion · " + ", ".join(sorted(missing))
+        elif logic.state is None or (mode == "MENU" and logic.state["state"] != "MENU"):
+            status = "Synchronisation avec GameManager…"
+        else:
+            status = "Tous les agents sont connectés"
+        self.connection.configure(text=status)
+        button_state = "!disabled" if logic.can_play(now) else "disabled"
+        for button in (self.play_button, self.replay_button):
+            button.state([button_state])
+        instructions = "Commandes disponibles · /help"
+        if mode == "MENU":
+            instructions = logic.interruption or "Choisissez une difficulté, puis validez chaque mot avec Entrée."
+        self.instructions.configure(text=instructions)
+        if mode == "GAME_OVER":
+            state = logic.state
+            if self.replay_game != state["gameId"]:
+                self.replay_game = state["gameId"]
+                self.replay_difficulty.set(state["difficulty"])
+            result = "Victoire !" if state["winner"] == "player" else "Défaite"
+            self.outcome.configure(text=f"{result} · Score {state['score']}")
+            self.sync_statistics()
+        self.sync_round()
+        self.hint.configure(text=logic.round_status(now))
+
+    def sync_statistics(self):
+        logic = self.runtime.logic
+        report = logic.statistics.report
+        if report is None:
+            self.statistics.configure(text="")
+            return
+        precision = f"{report.accuracy:.1%}" if report.accuracy is not None else "—"
+        average = f"{report.average_ms / 1000:.2f} s" if report.average_ms is not None else "—"
+        lines = [
+            f"Manches gagnées {report.won} · perdues {report.lost}",
+            f"Tentatives erronées {report.incorrect}",
+            f"Temps moyen des réponses correctes {average}",
+            f"Précision des réponses {precision}",
+        ]
+        if logic.record is not None:
+            if logic.record.done():
+                score = logic.record.result()
+                lines.append(f"Record {LABELS[report.difficulty]} · {score}"
+                             if score is not None else "Record indisponible")
+            else:
+                lines.append("Enregistrement du record…")
+        self.statistics.configure(text="\n".join(lines))
 
     def sync_round(self):
-        new_round = self.runtime.logic.open_round()
-        if new_round == self.round:
+        open_round = self.runtime.logic.open_round()
+        if open_round == self.round:
             return
-        self.round = new_round
+        self.round = open_round
         # Une commande en cours de saisie reste utilisable pendant l'intermanche.
         if not self.entry.get().lstrip().startswith("/"):
             self.entry.delete(0, tk.END)
-        if new_round is None:
-            self.hint.configure(text="Attente · /restart pour recommencer")
-        else:
-            self.hint.configure(text="Mot seul, puis Entrée")
+        if open_round is not None:
             self.entry.focus_set()
 
     def run(self, should_stop):
@@ -88,8 +165,7 @@ class InputPanel:
                 for _ in range(128):
                     if not self.runtime.step(0):
                         break
-                self.sync_round()
-                self.sync_replay()
+                self.sync()
                 now = time.monotonic()
                 if self.anchor is not None and now >= next_anchor:
                     if self.anchor.update():

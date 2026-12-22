@@ -1,5 +1,7 @@
+import pytest
+
 from speedwordgame.display_logic import DisplayAgent
-from speedwordgame.medieval_scene import CASTLE, health_color, scene, text_width
+from speedwordgame.medieval_scene import CASTLE, TEXT_BAND, TEXT_INSET, health_color, scene, text_width
 from speedwordgame.protocol import new_id
 from speedwordgame.typing_logic import TypingAgent
 
@@ -29,7 +31,7 @@ class BoardTransport:
                 args = (720, 470)
             else:
                 args = (True,)
-        agent.on_reply("Whiteboard", "board-instance", expected, args, token or sent_token, now)
+        agent.on_reply("Whiteboard", self.peers["Whiteboard"], expected, args, token or sent_token, now)
 
     def settle(self, agent, now, before=None):
         for _ in range(250):
@@ -134,7 +136,9 @@ def test_resize_word_layout_and_end_screens():
         assert value == "chrysanthème" and color != fill
         assert card_x <= x and x + text_width(value) <= card_x + card_w
         assert card_y <= y < card_y + card_h
-        assert texts["header"][0] == "Manche 8    Score : 0    Facile"
+        if "header" in texts:
+            assert texts["header"][0] == "M. 8 · Facile"
+        assert texts["score-count"][0] == "Joueur 0 - 0 Bot"
         assert all(s[1] >= 0 and s[2] >= 0 and s[1] + s[3] <= width + 1e-8 for s in shapes.values())
     state.update(state="GAME_OVER", winner="player", botHealth=0)
     texts, shapes = scene(720, 470, state, None, False, 10, "player")
@@ -165,3 +169,125 @@ def test_resize_uses_existing_ids_and_active_clock_does_not_wait_again():
     io.settle(agent, 1.5)
     assert {role: entry[0] for role, entry in agent.elements.items()} == ids
     assert len(io.events) == 1
+
+
+def test_new_word_ack_has_priority_over_score_and_castle_updates():
+    agent, io = setup()
+    io.settle(agent, .2)
+    next_round = dict(agent.state, roundId=new_id(), word="étoiles", revision=1, botHealth=9, score=1)
+    agent.on_input("etatPartie", next_round, 1)
+    agent.on_input("manche", next_round, 1)
+    for _ in range(20):
+        agent.tick(1)
+        if len(io.events) == 2:
+            break
+        assert agent.pending[1] == "word"
+        io.reply(agent, 1)
+    assert len(io.events) == 2 and io.events[-1][1]["roundId"] == next_round["roundId"]
+    assert agent.pending is not None and agent.pending[1] == "score-count"
+    io.reply(agent, 1)
+    io.settle(agent, 1)
+    assert agent.elements["bot-pv"][1][0] == "9/10"
+    assert agent.elements["score-count"][1][0] == "Joueur 1 - 0 Bot"
+
+
+@pytest.mark.parametrize(("width", "height"), [(240, 240), (320, 260), (360, 340), (530, 380),
+                                               (680, 460), (1050, 670), (1280, 310)])
+def test_layout_reserves_separate_bands_for_score_word_pv_and_castles(width, height):
+    state = dict(state="PLAYING", maxHealth=10, playerHealth=7, botHealth=9, score=1, difficulty="hard")
+    word = "forteresse" if width <= 240 else "chrysanthème"
+    words, shapes = scene(width, height, state, word, True, 12, "player")
+    for role, (_, x, y, w, h, *_) in shapes.items():
+        assert 0 <= x < x + w <= width + 1e-8, role
+        assert 0 <= y < y + h <= height + 1e-8, role
+    for value, x, y, _ in words.values():
+        assert 0 <= x < x + text_width(value) <= width
+        assert 0 <= y <= height
+    assert not any(value == "SpeedWordGame" for value, *_ in words.values())
+
+    _, x, y, w, h, *_ = shapes["score-panel"]
+    assert h == TEXT_BAND + 12
+    value, left, top, _ = words["score-count"]
+    assert x < left - 12 < left + text_width(value) + 12 < x + w
+    assert y < top < top + TEXT_BAND <= y + h
+
+    _, card_x, card_y, card_w, card_h, *_ = shapes["word-card"]
+    if "round-result" in words:
+        _, _, verdict_y, _ = words["round-result"]
+        assert y + h + 8 <= verdict_y - TEXT_INSET
+        assert verdict_y + TEXT_BAND - TEXT_INSET < card_y
+    if "header" in words:
+        assert words["header"][0] == "M. 12 · Difficile"
+        assert words["header"][2] + TEXT_BAND - TEXT_INSET < y
+    value, left, top, _ = words["word"]
+    assert card_x < left - 12 < left + text_width(value) + 12 < card_x + card_w
+    assert card_y <= top < top + TEXT_BAND - TEXT_INSET <= card_y + card_h
+    if "status" in words:
+        assert card_y + card_h < words["status"][2]
+    for side in ("player", "bot"):
+        value, label_x, label_y, _ = words[f"{side}-pv"]
+        _, bar_x, bar_y, _, bar_height, *_ = shapes[f"{side}-bar-track"]
+        indicator_top = max(label_y + TEXT_BAND - TEXT_INSET, bar_y + bar_height)
+        assert label_x + text_width(value) + 12 < bar_x or label_y + TEXT_BAND < bar_y
+        assert indicator_top <= height
+        pieces = [shape for role, shape in shapes.items() if role.startswith(f"{side}-castle-")]
+        if pieces:
+            assert indicator_top < min(shape[2] for shape in pieces)
+            assert height * .8 < shapes[f"{side}-socle"][2] < height
+    player, x, _, _ = words["player-pv"]
+    assert x + text_width(player) < words["bot-pv"][1]
+
+
+def test_small_canvas_reduces_decoration_but_keeps_score_verdict_and_word():
+    state = dict(state="PLAYING", maxHealth=10, playerHealth=9, botHealth=10, score=0)
+    texts, shapes = scene(320, 260, state, "château", False, 2, "bot")
+    assert texts["word"][0] == "château" and texts["round-result"][0] == "Manche perdue !"
+    assert shapes["score-player-accent"][5] == "#3A649D"
+    assert shapes["score-bot-accent"][5] == "#9E414E"
+    assert not any(role.startswith(("cloud-", "hill-")) for role in shapes)
+    assert texts["player-pv"][0] == "9/10" and texts["bot-pv"][0] == "10/10"
+
+
+def test_native_title_is_the_only_title_across_resizes_and_reconnection():
+    io = BoardTransport()
+    display = DisplayAgent(io, {})
+    display.on_peer("ready", "Whiteboard", 0)
+    io.settle(display, 0)
+    stable = {role: display.elements[role][0] for role in ("word", "word-card", "score-panel", "score-count")}
+    for now, size in enumerate(((310, 260), (920, 580), (240, 240), (720, 470)), start=1):
+        display.on_input("largeurTableau", size[0], now)
+        display.on_input("hauteurTableau", size[1], now)
+        io.settle(display, now + .2)
+        assert {role: display.elements[role][0] for role in stable} == stable
+        assert len({i for i, _ in display.elements.values()}) == len(display.elements)
+    assert [value for port, value in io.events if port == "titre"] == ["SpeedWordGame"]
+    assert sum(service == "clear" for service, _, _ in io.calls) == 1
+    display.on_peer("exit", "Whiteboard", 6)
+    io.peers = {"Whiteboard": "new-instance"}
+    display.on_peer("ready", "Whiteboard", 7)
+    io.settle(display, 7)
+    assert [value for port, value in io.events if port == "titre"] == ["SpeedWordGame", "SpeedWordGame"]
+    assert sum(service == "clear" for service, _, _ in io.calls) == 2
+    assert not any(service == "addText" and args[0].casefold() == "speedwordgame"
+                   for service, args, _ in io.calls)
+
+
+def test_new_word_during_resize_waits_only_for_its_frame_and_text():
+    agent, io = setup()
+    io.settle(agent, .2)
+    ids = {role: entry[0] for role, entry in agent.elements.items()}
+    agent.on_input("largeurTableau", 900, 1)
+    agent.on_input("hauteurTableau", 530, 1)
+    next_round = dict(agent.state, roundId=new_id(), word="étoiles", revision=1, score=1, botHealth=9)
+    agent.on_input("etatPartie", next_round, 1.2)
+    agent.on_input("manche", next_round, 1.2)
+    for _ in range(25):
+        agent.tick(1.2)
+        if len(io.events) == 2:
+            break
+        assert agent.pending[1] in {"word-rim", "word-card", "word-gold", "word"}
+        io.reply(agent, 1.2)
+    assert agent.size == (900, 530)
+    assert io.events[-1] == ("affichagePret", {"gameId": next_round["gameId"], "roundId": next_round["roundId"]})
+    assert agent.elements["score-count"][1][0] == "Joueur 0 - 0 Bot"
+    assert agent.elements["word"][0] == ids["word"]

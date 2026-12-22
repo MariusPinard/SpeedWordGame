@@ -1,4 +1,4 @@
-# SpeedWordGame
+# SpeedWordGame V2
 
 SpeedWordGame est un jeu de rapidité au clavier réalisé à deux à l’UPSSITECH (Université de Toulouse). Le joueur affronte un bot dans Whiteboard. Chaque manche retire un point de vie au château perdant, jusqu’à la victoire ou la défaite.
 
@@ -79,16 +79,19 @@ Les versions retenues sont Ingescape 4.7.1 et pytest 9.2.0. Pour CPython 3.12, I
 
 ## Jouer
 
-- Sous Windows, mettre **Whiteboard** au premier plan. Le panneau **SpeedWordGame – Saisie** se place en bas à droite de sa fenêtre. Si Windows refuse le transfert initial du focus, cliquer une fois dans le champ. Il conserve le focus pour les manches suivantes tant qu’aucune autre application ne prend le clavier.
-- Sous Linux et macOS, placer le panneau Tkinter à côté de Whiteboard et cliquer dans le champ de saisie. Le placement dépend du gestionnaire de fenêtres.
-- Taper `/easy`, `/normal` ou `/hard` pour choisir la difficulté, puis `/start`. Valider chaque commande avec **Entrée**. `/restart` relance une partie, `/help` affiche l’aide et `/jouer facile` démarre directement en facile.
-- Après une victoire ou une défaite, cliquer sur **Rejouer** sous le champ. La partie repart à 10 PV par château, avec un score à zéro et la dernière difficulté choisie. Le champ se vide et récupère le focus.
-- Quand le mot apparaît, taper uniquement ce mot, par exemple `château`, puis **Entrée**. Le champ se vide et la manche suivante arrive automatiquement. La comparaison respecte la casse et les accents. Une faute peut être corrigée avant Entrée ou retentée tant que la manche est ouverte.
-- Le chrono part après la confirmation de Whiteboard. TypingAgent horodate la pression sur Entrée avec une horloge monotone. Le bot démarre sur la notification du même départ logique. Les mots ne se répètent pas au cours d’une partie. Voir les [limites de la saisie et du chronométrage](docs/whiteboard_input.md).
+- Dans le panneau **SpeedWordGame**, attendre la connexion des agents, choisir **Facile**, **Normal** ou **Difficile**, puis cliquer sur **Jouer**.
+- Après **Jouer**, le panneau affiche **3 → 2 → 1 → GO !** avant le premier mot. Dès que Whiteboard affiche le mot et que le panneau ouvre la saisie, taper le mot puis valider par **Entrée**. La casse et les accents comptent. Le retour sur une réponse incorrecte apparaît après validation.
+- Le premier résultat valide reçu par GameManager décide de la manche. Le mot suivant est préparé aussitôt et la partie s’arrête quand un château atteint zéro PV.
+- Après une victoire ou une défaite, le panneau affiche le score, les statistiques et le record du niveau. La difficulté de la partie terminée est présélectionnée. Vous pouvez choisir **Facile**, **Normal** ou **Difficile**, puis cliquer sur **Rejouer** pour démarrer directement au niveau choisi. Les deux châteaux repartent à 10 PV et les records restent associés à leur difficulté.
+- Si un agent se déconnecte, la partie est abandonnée et le panneau indique l’agent manquant. Le menu se réactive à la reconnexion. Si un processus Python s’arrête, le lanceur termine le groupe. Relancer alors la commande de démarrage.
+- Sous Windows, le panneau s’ancre à Whiteboard au premier plan et reste accessible quand Whiteboard est absent. Sous Linux et macOS, placer les deux fenêtres côte à côte. Si nécessaire, cliquer dans le champ pour reprendre le focus.
+- Les commandes `/start`, `/restart`, `/easy`, `/normal`, `/hard`, `/help` et leurs raccourcis restent disponibles dans le champ et via le chat de compatibilité. Voir le [guide de saisie et de chronométrage](docs/whiteboard_input.md).
+
+La précision affichée correspond aux réponses correctes divisées par les réponses correctes et erronées prises en compte pendant la partie. Le temps moyen utilise uniquement les réponses correctes. Les records sont conservés dans le profil utilisateur, par difficulté. Voir le [calcul et les emplacements du fichier](docs/implementation.md#statistiques-et-records).
 
 ## Arène et difficultés
 
-L’arène Whiteboard montre les collines et les châteaux bleu et rouge. Chaque château possède dix pièces destructibles, ainsi qu’un socle et un fanion permanents. Les barres passent du vert à l’orange, puis au rouge, avant de se vider. Le cartouche central affiche le mot seul. Le numéro de manche, le score, la difficulté et le résultat occupent leurs propres zones.
+Whiteboard affiche un titre natif, un encadré pour le score et une ligne séparée pour le dernier verdict. Le verdict apparaît en vert ou en rouge pendant environ deux secondes et reste visible à la fin de la partie. Le mot occupe un cartouche distinct au-dessus des PV, des barres et des deux châteaux. Chaque château conserve ses dix pièces destructibles et s’adapte à l’espace de dessin disponible.
 
 | Difficulté | Frappe du bot | Réaction |
 | --- | ---: | ---: |
@@ -96,7 +99,7 @@ L’arène Whiteboard montre les collines et les châteaux bleu et rouge. Chaque
 | Normal | 1,8 caractère/s | 1,2 s |
 | Difficile | 3 caractères/s | 0,5 s |
 
-Le délai du bot additionne sa réaction et son temps de frappe. Seule la frappe varie de ±10 %. Les réglages sont dans [difficulty.py](speedwordgame/difficulty.py). Le bouton **Rejouer** conserve la dernière difficulté choisie. Le [guide de l’arène](docs/medieval_arena.md) détaille les dix étapes de destruction et les contrôles visuels à effectuer dans Whiteboard.
+Le délai du bot additionne sa réaction et son temps de frappe. Seule la frappe varie de ±10 %. Les réglages sont dans [difficulty.py](speedwordgame/difficulty.py). Le [guide de l’arène](docs/medieval_arena.md) détaille les dix étapes de destruction et les contrôles visuels à effectuer dans Whiteboard.
 
 ## Tests
 
@@ -104,7 +107,7 @@ Les tests unitaires tournent sans bureau, Circle, Whiteboard ni découverte rés
 
 ```sh
 python scripts/generate_agents.py --check
-python -m pytest -q -m "not gui and not network"
+python -m pytest -q --basetemp=.pytest_tmp
 ```
 
 Le test `network` lance les quatre agents et une doublure Whiteboard sur un port dédié. Remplacer `NOM_INTERFACE` par un nom donné par `--list-devices`. Le test `gui` exerce le panneau Tk sur un bureau, ainsi que l’ancrage natif sous Windows, sans ouvrir l’application Whiteboard.
@@ -122,7 +125,7 @@ SWG_TEST_DEVICE="NOM_INTERFACE" SWG_TEST_PORT=15670 python -m pytest -q -m netwo
 SWG_TEST_GUI=1 python -m pytest -q -m gui
 ```
 
-Pour une **validation manuelle complète**, lancer Circle, Whiteboard et les agents. Envoyer `/jouer facile`, jouer quelques manches, observer le décompte des points de vie, vérifier **Rejouer** en fin de partie et arrêter avec **Ctrl+C**. Sous Windows, vérifier aussi le suivi du panneau en déplaçant puis en minimisant Whiteboard. Sous Linux et macOS, vérifier le placement manuel et la saisie de mots accentués. Le parcours Whiteboard avait été validé sous Windows 11 lors de la phase précédente. Une exécution réussie de la CI ne valide ni le rendu ni la découverte sur les postes Linux et macOS.
+Pour une **validation manuelle complète**, lancer Circle, Whiteboard et les agents. Choisir les trois niveaux, essayer une frappe incorrecte, un collage accentué et une validation avant GO. Gagner et perdre des manches, aller jusqu’à la fin, vérifier les statistiques, **Rejouer** et relancer le jeu pour contrôler le record. Déconnecter Whiteboard en préparation, pendant le décompte puis en cours de frappe. Le reconnecter ou le rouvrir, vérifier les deux châteaux et repartir du menu. Sur Windows, tester aussi le focus et le déplacement du panneau. Sur Ubuntu et macOS, vérifier la découverte, le focus et la saisie accentuée. Le test automatisé réseau emploie une doublure Whiteboard.
 
 Avec les agents démarrés et une licence V&V active, on peut aussi exécuter `igs --device "NOM_INTERFACE" --port 5670 --script tests/whiteboard_smoke.igsscript` (`igs.exe` sous Windows), en utilisant le chemin de l’exécutable fourni par Circle. Le jeu peut être lancé manuellement depuis le panneau sans exécuteur V&V. [Documentation V&V](https://ingescape.com/verification-validation-using-ingescape/)
 
@@ -132,10 +135,10 @@ Avec les agents démarrés et une licence V&V active, on peut aussi exécuter `i
 | --- | --- |
 | Agents absents dans Circle | Vérifier l’interface active et le même port dans les trois applications. Confirmer que **Network device** est renseigné dans Whiteboard. Tester sur une session locale autorisant la découverte UDP. Un VPN, un pare-feu, un bac à sable ou une interface virtuelle peut modifier le résultat. |
 | Plusieurs instances portent le même nom | Garder un seul ensemble des quatre agents et un seul Whiteboard sur l’interface et le port de la partie. Utiliser un autre port pour les essais en parallèle. |
-| Le panneau n’apparaît pas | Sous Windows, mettre au premier plan la fenêtre nommée `Whiteboard`. Sous Linux ou macOS, vérifier que le processus tourne dans une session de bureau. Tester Tk avec `python -m tkinter`. L’option `--headless` lance les agents sans panneau pour les tests. |
+| Le panneau n’apparaît pas | Vérifier que TypingAgent tourne dans une session de bureau. Tester Tk avec `python -m tkinter`. L’option `--headless` lance les agents sans panneau pour les tests. |
 | La commande n’a aucun effet | Attendre la découverte des cinq agents. Mettre le focus dans le panneau de saisie, puis appuyer sur Entrée. |
 | Titre ou fond inchangés | Contrôler que Circle applique à Whiteboard les trois mappings entrants du modèle. |
-| La scène est suspendue dans les journaux | Vérifier les réponses `elementCreated` et `actionResult` et les signatures de la version Whiteboard. Relancer sur une scène dédiée après avoir corrigé le problème. |
+| La scène est suspendue dans les journaux | Vérifier les réponses `elementCreated` et `actionResult`. Reconnecter Whiteboard sur une scène dédiée si la reconstruction automatique ne suffit pas. |
 | L’environnement virtuel est inutilisable | Vérifier la version de Python et le chemin de son installation. Recréer un environnement avec Python 3.12 64 bits si l’interpréteur a été déplacé. |
 | `pip` ne trouve pas Ingescape | Vérifier Python 3.12 et l’architecture. La commande d’installation exige un paquet binaire Ingescape adapté à la plateforme. |
 | Les accents des journaux sont mal affichés | Utiliser un terminal UTF-8. Pour une redirection, on peut lancer Python avec `-X utf8` ou définir `PYTHONUTF8=1` dans le terminal. |

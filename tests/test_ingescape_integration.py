@@ -1,5 +1,6 @@
-"""Exercice réseau opt-in avec quatre processus et une doublure Whiteboard."""
+"""Exercice réseau opt-in avec quatre agents et une doublure Whiteboard."""
 import json
+from multiprocessing import get_context
 import os
 from queue import Empty, Queue
 import subprocess
@@ -14,127 +15,174 @@ from speedwordgame.runtime import check
 from speedwordgame.word_generator import WordGenerator
 
 
+def serve_board(device, port, commands, observations):
+    import ingescape as igs
+
+    definitions, links = read_model()
+    definition = {"name": "Whiteboard", **definitions["Whiteboard"]}
+    check(igs, igs.definition_load_str(json.dumps({"definition": definition})), "Whiteboard")
+    check(igs, igs.agent_set_name("Whiteboard"), "nom")
+    check(igs, igs.mapping_load_str(json.dumps({"mappings": links["Whiteboard"]})), "mappings Whiteboard")
+    events = Queue()
+    for name in ("title", "backgroundColor", "labelsVisible"):
+        igs.observe_input(name, lambda t, n, k, v, d: observations.put(("input", n, v)), None)
+    for service in ("clear", "addText", "addShape", "setStringProperty", "setDoubleProperty",
+                    "moveTo", "getWhiteboardSize", "remove", "chatAs"):
+        check(igs, igs.service_init(service, lambda *args: events.put(args), None), service)
+
+    def peer_event(event, uuid, name, data, user):
+        if event == igs.AGENT_KNOWS_US:
+            observations.put(("peer", name))
+
+    igs.observe_agent_events(peer_event, None)
+    check(igs, igs.start_with_device(device, port), "démarrage Whiteboard de test")
+    observations.put(("board", igs.agent_uuid()))
+    elements = set()
+    next_id = 100
+    try:
+        while True:
+            try:
+                command = commands.get_nowait()
+            except Empty:
+                pass
+            else:
+                if command is None:
+                    return
+                igs.output_set_string("lastChatMessage", command)
+            try:
+                _, caller, service, args, token, _ = events.get(timeout=.01)
+            except Empty:
+                continue
+            observations.put(("call", service))
+            if service == "clear":
+                elements.clear()
+                continue
+            if service == "chatAs":
+                continue
+            if service == "getWhiteboardSize":
+                reply, response = "getWhiteboardSizeResult", (680, 460)
+            elif service in {"addText", "addShape"}:
+                next_id += 7
+                elements.add(next_id)
+                if service == "addText":
+                    observations.put(("text", args[0]))
+                reply, response = "elementCreated", (next_id,)
+            else:
+                assert args[0] in elements
+                if service == "remove":
+                    elements.remove(args[0])
+                if service == "setStringProperty" and args[1] == "text":
+                    observations.put(("text", args[2]))
+                reply, response = "actionResult", (True,)
+            check(igs, igs.service_call(caller, reply, response, token or ""), reply)
+    finally:
+        igs.stop()
+
+
 @pytest.mark.network
 def test_native_ingescape_round(tmp_path):
     device = os.environ.get("SWG_TEST_DEVICE")
     if not device:
         pytest.skip("Définir SWG_TEST_DEVICE pour lancer le test Ingescape")
-    igs = pytest.importorskip("ingescape")
+    pytest.importorskip("ingescape")
     port = int(os.environ.get("SWG_TEST_PORT", "15670"))
-    definitions, links = read_model()
-    board = definitions["Whiteboard"]
-    check(igs, igs.definition_load_str(json.dumps({"definition": {"name": "Whiteboard", **board}})), "Whiteboard")
-    check(igs, igs.agent_set_name("Whiteboard"), "nom")
-    check(igs, igs.mapping_load_str(json.dumps({"mappings": links["Whiteboard"]})), "mappings Whiteboard")
-
-    events = Queue()
-    peers = set()
-    for name in ("title", "backgroundColor", "labelsVisible"):
-        igs.observe_input(name, lambda t, n, k, v, d: events.put(("input", n, v)), None)
-    for service in ("clear", "addText", "addShape", "setStringProperty", "setDoubleProperty",
-                    "moveTo", "getWhiteboardSize", "remove", "chatAs"):
-        check(igs, igs.service_init(service, lambda *args: events.put(("call", *args)), None), service)
-    igs.observe_agent_events(lambda event, uuid, name, data, user: events.put(("peer", event, name)), None)
-
-    elements = {}
-    next_id = 100
-    inputs = {}
-    words = []
-    statuses = []
-    calls = set()
+    context = get_context("spawn")
     dictionary = set(WordGenerator().words)
+    peer_names = {"GameManager", "TypingAgent", "BotAgent", "DisplayAgent"}
+    stop_file = tmp_path / "stop"
+    process = subprocess.Popen(
+        [sys.executable, "-u", str(ROOT / "scripts/start_all.py"), "--device", device,
+         "--port", str(port), "--stop-file", str(stop_file), "--headless"],
+        cwd=ROOT, stdin=subprocess.DEVNULL,
+    )
+    board = None
 
-    def pump():
-        nonlocal next_id
-        try:
-            category, *data = events.get(timeout=0.025)
-        except Empty:
-            return
-        if category == "peer":
-            event, name = data
-            if event == igs.AGENT_KNOWS_US:
-                peers.add(name)
-        elif category == "input":
-            name, value = data
-            inputs[name] = value
-        else:
-            name, caller, service, args, token, _ = data
-            calls.add(service)
-            if service == "clear":
-                elements.clear()
-                return
-            if service == "chatAs":
-                return
-            if service == "getWhiteboardSize":
-                check(igs, igs.service_call(caller, "getWhiteboardSizeResult", (680, 460), token or ""), service)
-                return
-            if service in {"addText", "addShape"}:
-                next_id += 7
-                elements[next_id] = (service, args[0])
-                value = args[0]
-                reply, response = "elementCreated", (next_id,)
-            elif service == "setStringProperty":
-                element, prop, value = args
-                assert prop in {"text", "color", "fill", "stroke"} and element in elements
-                if prop == "text":
-                    elements[element] = ("addText", value)
-                reply, response = "actionResult", (True,)
-            elif service in {"moveTo", "setDoubleProperty"}:
-                assert args[0] in elements
-                reply, response = "actionResult", (True,)
+    def start_board():
+        nonlocal board, commands, observations, board_uuid
+        commands, observations = context.Queue(), context.Queue()
+        board_uuid = None
+        peers.clear()
+        inputs.clear()
+        statuses.clear()
+        calls.clear()
+        words.clear()
+        board = context.Process(target=serve_board, args=(device, port, commands, observations))
+        board.start()
+
+    def stop_board():
+        commands.put(None)
+        board.join(timeout=10)
+        if board.is_alive():
+            board.terminate()
+            board.join(timeout=4)
+        commands.close()
+        observations.close()
+        assert board.exitcode == 0
+
+    def await_condition(predicate, timeout=10):
+        nonlocal board_uuid
+        deadline = time.monotonic() + timeout
+        while not predicate() and time.monotonic() < deadline:
+            assert process.poll() is None, "Le lanceur s'est arrêté prématurément"
+            assert board.is_alive(), "La doublure Whiteboard s'est arrêtée"
+            try:
+                kind, value, *extra = observations.get(timeout=.025)
+            except Empty:
+                continue
+            if kind == "board":
+                board_uuid = value
+            elif kind == "peer":
+                peers.add(value)
+            elif kind == "input":
+                inputs[value] = extra[0]
+            elif kind == "call":
+                calls.add(value)
             else:
-                element, = args
-                assert element in elements
-                del elements[element]
-                value = ""
-                reply, response = "actionResult", (True,)
-            if service in {"addText", "setStringProperty"}:
                 statuses.append(value)
                 if value in dictionary:
                     words.append(value)
-            check(igs, igs.service_call(caller, reply, response, token or ""), reply)
-
-    def await_condition(predicate, timeout=10):
-        deadline = time.monotonic() + timeout
-        while not predicate() and time.monotonic() < deadline:
-            pump()
-            assert process.poll() is None, "Le lanceur s'est arrêté prématurément"
         assert predicate(), (peers, inputs, statuses, calls)
 
-    check(igs, igs.start_with_device(device, port), "démarrage Whiteboard de test")
+    commands = observations = board_uuid = None
+    peers, calls = set(), set()
+    inputs = {}
+    words, statuses = [], []
     try:
-        stop_file = tmp_path / "stop"
-        process = subprocess.Popen(
-            [sys.executable, "-u", str(ROOT / "scripts/start_all.py"), "--device", device,
-             "--port", str(port), "--stop-file", str(stop_file), "--headless"],
-            cwd=ROOT, stdin=subprocess.DEVNULL,
-        )
+        start_board()
+        await_condition(lambda: board_uuid and peer_names <= peers)
+        await_condition(lambda: inputs.get("title") == "SpeedWordGame" and
+                        inputs.get("backgroundColor") == SKY and inputs.get("labelsVisible") is False)
+        commands.put("/help")
+        await_condition(lambda: "chatAs" in calls)
+        commands.put("/jouer facile")
+        await_condition(lambda: bool(words) and "Joueur 0 - 0 Bot" in statuses)
+        word = words[-1]
+        await_condition(lambda: "Entrée" in statuses)
+        commands.put("incorrect")
+        await_condition(lambda: "Incorrect" in statuses)
+        commands.put(word)
+        await_condition(lambda: "9/10" in statuses
+                        and "Joueur 1 - 0 Bot" in statuses and "Manche gagnée !" in statuses)
+        await_condition(lambda: "remove" in calls)
+        await_condition(lambda: len(words) >= 2)
+        assert words[-1] != word
+        commands.put(word)
+        await_condition(lambda: "Joueur 1 - 1 Bot" in statuses
+                        and "Manche perdue !" in statuses, timeout=16)
+        assert "Joueur 2 - 0 Bot" not in statuses
+        await_condition(lambda: len(words) >= 3)
+        old_uuid = board_uuid
+        stop_board()
+        start_board()
+        await_condition(lambda: board_uuid and peer_names <= peers and
+                        "clear" in calls and inputs.get("title") == "SpeedWordGame"
+                        and "Jouer ou /start" in statuses and "Joueur 0 - 0 Bot" in statuses)
+        assert "SpeedWordGame" not in statuses
+        assert board_uuid != old_uuid and not words
+        commands.put("/start")
+        await_condition(lambda: bool(words))
+    finally:
         try:
-            await_condition(lambda: {"GameManager", "TypingAgent", "BotAgent", "DisplayAgent"} <= peers)
-            await_condition(lambda: inputs.get("title") == "SpeedWordGame" and
-                            inputs.get("backgroundColor") == SKY and inputs.get("labelsVisible") is False)
-            igs.output_set_int("whiteboardWidth", 680)
-            igs.output_set_int("whiteboardHeight", 460)
-            igs.output_set_string("lastChatMessage", "/help")
-            await_condition(lambda: "chatAs" in calls)
-            igs.output_set_string("lastChatMessage", "/jouer facile")
-            await_condition(lambda: bool(words))
-            word = words[-1]
-            await_condition(lambda: "Tapez le mot, puis Entrée" in statuses)
-            # L'accusé de service et le chat empruntent des flux distincts.
-            time.sleep(0.12)
-            igs.output_set_string("lastChatMessage", "incorrect")
-            await_condition(lambda: any("Mot incorrect" in s for s in statuses))
-            igs.output_set_string("lastChatMessage", word)
-            await_condition(lambda: "Bot · 9/10 PV" in statuses
-                            and any("Score : 1" in s for s in statuses))
-            await_condition(lambda: "remove" in calls)
-            await_condition(lambda: len(words) >= 2)
-            assert words[-1] != word
-            igs.output_set_string("lastChatMessage", word)
-            await_condition(lambda: "Joueur · 9/10 PV" in statuses, timeout=16)
-            assert not any("Score : 2" in s for s in statuses)
-        finally:
             if process.poll() is None:
                 stop_file.touch()
                 try:
@@ -142,5 +190,6 @@ def test_native_ingescape_round(tmp_path):
                 except subprocess.TimeoutExpired:
                     process.terminate()
                     process.wait(timeout=4)
-    finally:
-        igs.stop()
+        finally:
+            if board is not None and board.is_alive():
+                stop_board()
